@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RIZAP管理番号 QRスキャン</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: #f4f5f7;
+    color: #1a1a1a;
+    padding: 14px;
+  }
+  h1 {
+    font-size: 15px;
+    margin: 0 0 12px;
+    color: #1a3a5c;
+  }
+  #reader {
+    width: 100%;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  #status {
+    font-size: 12px;
+    margin-top: 10px;
+    min-height: 18px;
+    color: #6c7a8d;
+  }
+  #status.ok { color: #16794b; font-weight: 700; }
+  #status.error { color: #c0392b; }
+  .fallback {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px dashed #b0c4de;
+  }
+  .fallback label { font-size: 12px; color: #555; display: block; margin-bottom: 4px; }
+  .fallback-row { display: flex; gap: 6px; }
+  input[type=text] {
+    flex: 1;
+    padding: 8px;
+    font-size: 14px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+  }
+  button {
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    border: none;
+    border-radius: 6px;
+    background: #2e7dce;
+    color: #fff;
+    cursor: pointer;
+  }
+  button.secondary { background: #6b7280; }
+</style>
+</head>
+<body>
+
+<h1>📷 RIZAP管理番号 QRスキャン</h1>
+<div id="reader"></div>
+<div id="status">カメラを起動しています…</div>
+
+<div class="fallback">
+  <label>カメラが使えない場合は手入力してください</label>
+  <div class="fallback-row">
+    <input type="text" id="manualValue" placeholder="RIZAP管理番号を入力" autocomplete="off" />
+    <button type="button" onclick="sendManualValue()">送信</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+  const statusEl = document.getElementById('status');
+
+  function setStatus(msg, cls) {
+    statusEl.textContent = msg;
+    statusEl.className = cls || '';
+  }
+
+  function sendResult(value) {
+    if (window.opener) {
+      window.opener.postMessage({ source: 'rizap-qr-scan', value: value }, '*');
+      setStatus(`読み取りました: ${value}`, 'ok');
+      setTimeout(() => window.close(), 600);
+    } else {
+      setStatus('このページは元の画面から開いてください（呼び出し元が見つかりません）', 'error');
+    }
+  }
+
+  function sendManualValue() {
+    const v = document.getElementById('manualValue').value.trim();
+    if (v) sendResult(v);
+  }
+
+  if (!window.opener) {
+    setStatus('このページは元の画面の「スキャン」ボタンから開いてください。', 'error');
+  }
+
+  const html5QrCode = new Html5Qrcode('reader');
+  Html5Qrcode.getCameras().then(cameras => {
+    if (!cameras || !cameras.length) {
+      setStatus('カメラが見つかりません。下の手入力をお使いください。', 'error');
+      return;
+    }
+    const cameraId = (cameras.find(c => /back|rear/i.test(c.label)) || cameras[cameras.length - 1]).id;
+    setStatus('QRコードを枠内に映してください');
+    html5QrCode.start(
+      cameraId,
+      { fps: 10, qrbox: 240 },
+      decodedText => {
+        html5QrCode.stop().catch(() => {});
+        sendResult(decodedText);
+      }
+    ).catch(err => setStatus(`カメラ起動エラー: ${err}。下の手入力をお使いください。`, 'error'));
+  }).catch(err => setStatus(`カメラの取得に失敗しました: ${err}。下の手入力をお使いください。`, 'error'));
+</script>
+</body>
+</html>
