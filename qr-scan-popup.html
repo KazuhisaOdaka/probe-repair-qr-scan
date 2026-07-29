@@ -63,6 +63,7 @@
 <h1>📷 RIZAP管理番号 QRスキャン</h1>
 <div id="reader"></div>
 <div id="status">カメラを起動しています…</div>
+<button type="button" id="switchCameraBtn" class="secondary" style="display:none;margin-top:8px;" onclick="switchCamera()">🔄 カメラ切替（インカメラ/アウトカメラ）</button>
 
 <div class="fallback">
   <label>カメラが使えない場合は手入力してください</label>
@@ -101,21 +102,50 @@
   }
 
   const html5QrCode = new Html5Qrcode('reader');
+  const switchBtn = document.getElementById('switchCameraBtn');
+  let cameraList = [];
+  let cameraIndex = 0;
+
+  function onDecoded(decodedText) {
+    html5QrCode.stop().catch(() => {});
+    sendResult(decodedText);
+  }
+
+  function startCamera(index) {
+    const cam = cameraList[index];
+    return html5QrCode.start(
+      cam.id,
+      { fps: 10, qrbox: 240 },
+      onDecoded
+    );
+  }
+
+  function switchCamera() {
+    if (cameraList.length < 2) return;
+    switchBtn.disabled = true;
+    html5QrCode.stop().catch(() => {}).then(() => {
+      cameraIndex = (cameraIndex + 1) % cameraList.length;
+      setStatus('QRコードを枠内に映してください');
+      startCamera(cameraIndex)
+        .catch(err => setStatus(`カメラ起動エラー: ${err}。下の手入力をお使いください。`, 'error'))
+        .finally(() => { switchBtn.disabled = false; });
+    });
+  }
+
   Html5Qrcode.getCameras().then(cameras => {
     if (!cameras || !cameras.length) {
       setStatus('カメラが見つかりません。下の手入力をお使いください。', 'error');
       return;
     }
-    const cameraId = (cameras.find(c => /back|rear/i.test(c.label)) || cameras[cameras.length - 1]).id;
+    cameraList = cameras;
+    // 背面(back/rear)カメラをラベルから推測して初期選択。見つからなければ末尾のカメラを使う
+    // （iPad等ラベルに"back"を含まない端末もあるため、見つからない場合は切替ボタンで手動選択できる）
+    const backIdx = cameras.findIndex(c => /back|rear/i.test(c.label));
+    cameraIndex = backIdx >= 0 ? backIdx : cameras.length - 1;
+    if (cameras.length > 1) switchBtn.style.display = '';
     setStatus('QRコードを枠内に映してください');
-    html5QrCode.start(
-      cameraId,
-      { fps: 10, qrbox: 240 },
-      decodedText => {
-        html5QrCode.stop().catch(() => {});
-        sendResult(decodedText);
-      }
-    ).catch(err => setStatus(`カメラ起動エラー: ${err}。下の手入力をお使いください。`, 'error'));
+    startCamera(cameraIndex)
+      .catch(err => setStatus(`カメラ起動エラー: ${err}。下の手入力をお使いください。`, 'error'));
   }).catch(err => setStatus(`カメラの取得に失敗しました: ${err}。下の手入力をお使いください。`, 'error'));
 </script>
 </body>
