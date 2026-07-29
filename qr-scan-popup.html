@@ -61,9 +61,9 @@
 <body>
 
 <h1>📷 RIZAP管理番号 QRスキャン</h1>
+<button type="button" id="switchCameraBtn" class="secondary" style="display:none;margin-bottom:10px;width:100%;" onclick="switchCamera()">🔄 カメラ切替（インカメラ/アウトカメラ）</button>
 <div id="reader"></div>
 <div id="status">カメラを起動しています…</div>
-<button type="button" id="switchCameraBtn" class="secondary" style="display:none;margin-top:8px;" onclick="switchCamera()">🔄 カメラ切替（インカメラ/アウトカメラ）</button>
 
 <div class="fallback">
   <label>カメラが使えない場合は手入力してください</label>
@@ -103,30 +103,29 @@
 
   const html5QrCode = new Html5Qrcode('reader');
   const switchBtn = document.getElementById('switchCameraBtn');
-  let cameraList = [];
-  let cameraIndex = 0;
+  // ラベル文字列(「back」等)に頼ると機種によって一致しないため(iPad等)、
+  // ブラウザ側のfacingMode指定で背面/前面を直接選ぶ方式にする。既定は背面(environment)。
+  let currentFacing = 'environment';
 
   function onDecoded(decodedText) {
     html5QrCode.stop().catch(() => {});
     sendResult(decodedText);
   }
 
-  function startCamera(index) {
-    const cam = cameraList[index];
+  function startCamera(facing) {
     return html5QrCode.start(
-      cam.id,
+      { facingMode: facing },
       { fps: 10, qrbox: 240 },
       onDecoded
     );
   }
 
   function switchCamera() {
-    if (cameraList.length < 2) return;
     switchBtn.disabled = true;
     html5QrCode.stop().catch(() => {}).then(() => {
-      cameraIndex = (cameraIndex + 1) % cameraList.length;
+      currentFacing = currentFacing === 'environment' ? 'user' : 'environment';
       setStatus('QRコードを枠内に映してください');
-      startCamera(cameraIndex)
+      startCamera(currentFacing)
         .catch(err => setStatus(`カメラ起動エラー: ${err}。下の手入力をお使いください。`, 'error'))
         .finally(() => { switchBtn.disabled = false; });
     });
@@ -137,16 +136,18 @@
       setStatus('カメラが見つかりません。下の手入力をお使いください。', 'error');
       return;
     }
-    cameraList = cameras;
-    // 背面(back/rear)カメラをラベルから推測して初期選択。見つからなければ末尾のカメラを使う
-    // （iPad等ラベルに"back"を含まない端末もあるため、見つからない場合は切替ボタンで手動選択できる）
-    const backIdx = cameras.findIndex(c => /back|rear/i.test(c.label));
-    cameraIndex = backIdx >= 0 ? backIdx : cameras.length - 1;
     if (cameras.length > 1) switchBtn.style.display = '';
     setStatus('QRコードを枠内に映してください');
-    startCamera(cameraIndex)
+    startCamera(currentFacing)
       .catch(err => setStatus(`カメラ起動エラー: ${err}。下の手入力をお使いください。`, 'error'));
-  }).catch(err => setStatus(`カメラの取得に失敗しました: ${err}。下の手入力をお使いください。`, 'error'));
+  }).catch(() => {
+    // 一部端末ではカメラ一覧の取得自体に失敗することがあるが、
+    // facingMode指定なら起動できる場合があるため試す（切替ボタンも表示しておく）
+    switchBtn.style.display = '';
+    setStatus('QRコードを枠内に映してください');
+    startCamera(currentFacing)
+      .catch(err2 => setStatus(`カメラの取得に失敗しました: ${err2}。下の手入力をお使いください。`, 'error'));
+  });
 </script>
 </body>
 </html>
